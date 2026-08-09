@@ -205,7 +205,7 @@ async function updatePreview() {
 
       // 有任何一字不存在於該字型
       element.textContent =
-        "無法顯示";
+        "無法支援";
 
       // 避免「無法顯示」自己也被原字型影響
       element.style.fontFamily =
