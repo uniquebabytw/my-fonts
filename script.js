@@ -65,77 +65,6 @@ const SENTINEL_FONT_NAME =
 
 
 /* ========================================
-   4. 第一次輸入姓名後
-      才開始載入字型
-======================================== */
-
-let fontsReadyPromise = null;
-
-
-function ensureFontsLoaded() {
-
-  if (fontsReadyPromise) {
-
-    return fontsReadyPromise;
-
-  }
-
-
-  fontsReadyPromise = (async () => {
-
-    /* 載入缺字偵測字型 */
-
-    const sentinelFont =
-      new FontFace(
-        SENTINEL_FONT_NAME,
-        `url(data:font/woff2;base64,${SENTINEL_FONT_BASE64})`
-      );
-
-
-    await sentinelFont.load();
-
-
-    document.fonts.add(
-      sentinelFont
-    );
-
-
-    /* 取得12個不同字型名稱 */
-
-    const fontNames =
-      [...new Set(
-        originalFonts.values()
-      )];
-
-
-    /* 使用者輸入後才載入12個字型 */
-
-    await Promise.all(
-
-      fontNames.map(fontName =>
-
-        document.fonts
-          .load(
-            `96px "${fontName}"`
-          )
-          .catch(() => [])
-
-      )
-
-    );
-
-
-    await document.fonts.ready;
-
-  })();
-
-
-  return fontsReadyPromise;
-
-}
-
-
-/* ========================================
    5. 建立 Canvas
 ======================================== */
 
@@ -357,11 +286,11 @@ function fontHasCharacter(
     單獨使用 Sentinel
   */
 
-  const sentinel =
-    getGlyphSignature(
+  if (!reference.has(char)) reference.set(char, getGlyphSignature(
       char,
       `"${SENTINEL_FONT_NAME}"`
-    );
+    ));
+  const sentinel = reference.get(char);
 
 
   /* =====================================
@@ -464,268 +393,74 @@ function fontSupportsText(
 }
 
 
-/* ========================================
-   10. 更新12個字型預覽
-======================================== */
 
-let updateVersion = 0;
-
-
-async function updatePreview() {
-
-
-  const version =
-    ++updateVersion;
-
-
-  const typedValue =
-    inputName.value.trim();
-
-
-  /* =====================================
-     使用者沒有輸入姓名
-  ===================================== */
-
-  if (typedValue === "") {
-
-
-    mainTexts.forEach(
-      element => {
-
-
-        /*
-          保持空白
-        */
-
-        element.textContent =
-          "";
-
-
-        element.style.fontFamily =
-          "";
-
-
-        element.style.fontSize =
-          "";
-
-
-      }
-    );
-
-
-    return;
-
+const reference = new Map();
+const pending = new Map();
+let sentinelReady;
+function prepareReference() {
+  if (!sentinelReady) {
+    const face = new FontFace(SENTINEL_FONT_NAME,
+      'url(data:font/woff2;base64,' + SENTINEL_FONT_BASE64 + ')');
+    sentinelReady = face.load().then(f => document.fonts.add(f))
+      .catch(e => { sentinelReady = null; throw e; });
   }
-
-
-  /* =====================================
-     第一次真正輸入姓名時
-     才載入字型
-  ===================================== */
-
-  try {
-
-
-    await ensureFontsLoaded();
-
-
-  } catch (error) {
-
-
-    console.error(
-      "字型載入失敗：",
-      error
-    );
-
-
-    return;
-
-  }
-
-
-  /* =====================================
-     如果載入期間
-     使用者已經輸入其他內容，
-     放棄舊的判斷
-  ===================================== */
-
-  if (
-    version !== updateVersion
-  ) {
-
-    return;
-
-  }
-
-
-  /* =====================================
-     逐一檢查12種字型
-  ===================================== */
-
-  mainTexts.forEach(
-    element => {
-
-
-      const fontFamily =
-        originalFonts.get(
-          element
-        );
-
-
-      /*
-        檢查這個字型
-        能不能完整顯示整個姓名
-      */
-
-      const supported =
-        fontSupportsText(
-          fontFamily,
-          typedValue
-        );
-
-
-      /* =================================
-         全部字都正常
-      ================================= */
-
-      if (supported) {
-
-
-        element.textContent =
-          typedValue;
-
-
-        /*
-          恢復原本CSS設定的字型
-        */
-
-        element.style.fontFamily =
-          "";
-
-
-        element.style.fontSize =
-          "";
-
-
-      }
-
-
-      /* =================================
-         只要任何一個字：
-
-         1. 不存在
-         2. fallback
-         3. 空白 glyph
-
-         都顯示「無法支援」
-      ================================= */
-
-      else {
-
-
-        element.textContent =
-          "無法支援";
-
-
-        /*
-          「無法支援」改用一般中文字型，
-          不使用原本的特殊字型
-        */
-
-        element.style.fontFamily =
-          '"Microsoft JhengHei", "Noto Sans TC", Arial, sans-serif';
-
-
-        element.style.fontSize =
-          "20px";
-
-
-      }
-
-
-    }
-  );
-
+  return sentinelReady;
 }
-
-
-/* ========================================
-   11. 輸入延遲
-
-   停止輸入0.15秒後
-   才真正進行檢查
-
-   避免輸入注音過程中
-   一直重複運算
-======================================== */
-
-let inputTimer = null;
-
-
-inputName.addEventListener(
-  "input",
-  function () {
-
-
-    clearTimeout(
-      inputTimer
-    );
-
-
-    /* =====================================
-       如果把姓名全部刪掉
-
-       立即清空12格，
-       不需要等待0.15秒
-    ===================================== */
-
-    if (
-      inputName.value.trim() === ""
-    ) {
-
-
-      mainTexts.forEach(
-        element => {
-
-
-          element.textContent =
-            "";
-
-
-          element.style.fontFamily =
-            "";
-
-
-          element.style.fontSize =
-            "";
-
-
-        }
-      );
-
-
-      return;
-
-    }
-
-
-    /* =====================================
-       停止輸入150毫秒後
-       才進行完整檢查
-    ===================================== */
-
-    inputTimer =
-      setTimeout(
-        function () {
-
-
-          updatePreview();
-
-
-        },
-        150
-      );
-
-
+function prepareFont(name) {
+  if (!pending.has(name)) {
+    const task = document.fonts.load('96px "' + name + '"').then(faces => {
+      if (!faces.length) throw Error('找不到字型 ' + name);
+    }).catch(e => { pending.delete(name); throw e; });
+    pending.set(name, task);
   }
-);
+  return pending.get(name);
+}
+// HTML 分成兩欄，依畫面由上而下排列。
+const ordered = [...mainTexts].sort((a,b) =>
+  parseInt(a.nextElementSibling.textContent.match(/\d+/)[0],10) -
+  parseInt(b.nextElementSibling.textContent.match(/\d+/)[0],10));
+function warmUp(count) {
+  prepareReference().catch(console.warn);
+  for (const el of ordered.slice(0,count))
+    prepareFont(originalFonts.get(el)).catch(console.warn);
+}
+warmUp(2);
+inputName.addEventListener('focus', () => warmUp(12), {once:true});
+
+function display(el, value, status=false) {
+  el.style.fontFamily = status ? 'system-ui, sans-serif' : '';
+  el.style.fontSize = status ? '18px' : '';
+  el.textContent = value;
+}
+let revision = 0;
+async function render(el, text, id) {
+  const name = originalFonts.get(el);
+  display(el, '載入中…', true);
+  try {
+    await Promise.all([prepareReference(), prepareFont(name)]);
+    if (revision !== id) return;
+    if (fontSupportsText(name, text)) display(el, text);
+    else display(el, '無法支援', true);
+  } catch (error) {
+    if (revision === id) display(el, '載入失敗', true);
+    console.warn(name, error);
+  }
+}
+let composing = false;
+let frame;
+function refresh(event) {
+  const id = ++revision;
+  cancelAnimationFrame(frame);
+  const text = inputName.value.trim();
+  if (!text || composing || event?.isComposing) {
+    for (const el of ordered) display(el, '');
+    return;
+  }
+  frame = requestAnimationFrame(() => {
+    for (const el of ordered) render(el, text, id);
+  });
+}
+inputName.addEventListener('compositionstart', () => { composing = true; refresh(); });
+inputName.addEventListener('compositionend', () => { composing = false; refresh(); });
+inputName.addEventListener('input', refresh);
+refresh();
