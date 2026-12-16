@@ -1,466 +1,163 @@
-const inputName = document.getElementById("nameInput");
-const mainTexts = Array.from(
-  document.querySelectorAll(".main-text")
-);
+// 姓名預覽。沿用 style.css 的字型名稱、字型檔與 12 格版面。
+(() => {
+  'use strict';
 
+  const input = document.getElementById('nameInput');
+  const cells = [...document.querySelectorAll('.main-text')];
+  if (!input || !cells.length) return;
 
-/* ========================================
-   1. 網頁剛開啟時，12格全部空白
-======================================== */
+  // 相容舊版 HTML。先一次清空，再讀取樣式，避免反覆排版。
+  for (const el of cells) {
+    el.textContent = '';
+    el.classList.remove('placeholder-text');
+  }
 
-mainTexts.forEach(element => {
+  const previews = cells.map((el, index) => {
+    const family = getComputedStyle(el).fontFamily.split(',')[0].trim();
+    const number = el.nextElementSibling?.textContent.match(/\d+/);
+    return {
+      el,
+      order: number ? Number(number[0]) : index + 1,
+      family: family.replace(/^["']|["']$/g, ''),
+      known: new Map(),
+      ready: false,
+      pending: false,
+      status: false
+    };
+  }).sort((a, b) => a.order - b.order);
 
-  element.textContent = "";
+  const fallback = 'MissingGlyphSentinel';
+  const data = "d09GMgABAAAAAAFoAAoAAAAAA5QAAAEhAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAogOwE2AiQDBgsGAAQgBYJ3By8b9AIAHgl2DDKHeOqLiQi+3++35973zWkeCc0s0UQjiZCI1mlaLVWGEqgkz+RnefNCEapQlExRCEn48dvtZ0NQu9gUD+a0s/T5SLqA8i5KIQ0/4DygtDYa2sb4EY4GYtMbejSPWgnHfjmjnL/jRkUh3ADXdqEs8zeky8/MgJA10dYBs4AEvJcIPuiXJQIkUCBQRR1QAKJ6PIhupb29nd7iQxcIBJun//zE+a9H/obPx7dflD87LPKHyBIIhKiXvIUIP6MJJFWe3gtA0xUCYQwBkpoxAbIJ4wIUNawez8miaAiz9k0mXecym3dtFrAaXv9m1Yg7x50ciIxnVN32qHcaviGTiWURqovgmoaKqU0oBgXrDmg21/CwhQ0WtYlI9TOB";
+  const canvas = document.createElement('canvas');
+  canvas.width = 220;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#000';
+  const references = new Map();
+  let referenceReady;
 
-  element.classList.remove(
-    "placeholder-text"
-  );
-
-});
-
-
-/* ========================================
-   2. 記住每一格原本使用的字型
-======================================== */
-
-function getPrimaryFontFamily(element) {
-
-  const family =
-    getComputedStyle(element)
-      .fontFamily
-      .split(",")[0]
-      .trim();
-
-  return family.replace(
-    /^["']|["']$/g,
-    ""
-  );
-
-}
-
-
-const originalFonts = new Map();
-
-
-mainTexts.forEach(element => {
-
-  originalFonts.set(
-    element,
-    getPrimaryFontFamily(element)
-  );
-
-});
-
-
-/* ========================================
-   3. 缺字偵測專用字型
-======================================== */
-
-const SENTINEL_FONT_BASE64 =
-  "d09GMgABAAAAAAFoAAoAAAAAA5QAAAEhAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAANAogOwE2AiQDBgsGAAQgBYJ3By8b9AIAHgl2DDKHeOqLiQi+3++35973zWkeCc0s0UQjiZCI1mlaLVWGEqgkz+RnefNCEapQlExRCEn48dvtZ0NQu9gUD+a0s/T5SLqA8i5KIQ0/4DygtDYa2sb4EY4GYtMbejSPWgnHfjmjnL/jRkUh3ADXdqEs8zeky8/MgJA10dYBs4AEvJcIPuiXJQIkUCBQRR1QAKJ6PIhupb29nd7iQxcIBJun//zE+a9H/obPx7dflD87LPKHyBIIhKiXvIUIP6MJJFWe3gtA0xUCYQwBkpoxAbIJ4wIUNawez8miaAiz9k0mXecym3dtFrAaXv9m1Yg7x50ciIxnVN32qHcaviGTiWURqovgmoaKqU0oBgXrDmg21/CwhQ0WtYlI9TOB";
-
-
-const SENTINEL_FONT_NAME =
-  "MissingGlyphSentinel";
-
-
-/* ========================================
-   5. 建立 Canvas
-======================================== */
-
-const canvas =
-  document.createElement("canvas");
-
-
-canvas.width = 220;
-canvas.height = 160;
-
-
-const ctx =
-  canvas.getContext(
-    "2d",
-    {
-      willReadFrequently: true
+  function loadReference() {
+    if (!referenceReady) {
+      const face = new FontFace(fallback, 'url(data:font/woff2;base64,' + data + ')');
+      referenceReady = face.load().then(font => {
+        document.fonts.add(font);
+      }).catch(error => {
+        referenceReady = null;
+        throw error;
+      });
     }
-  );
+    return referenceReady;
+  }
 
+  // 只保留當頁近期查過的單字，關閉頁面即清除。
+  function remember(map, key, value, limit) {
+    if (map.size >= limit) map.delete(map.keys().next().value);
+    map.set(key, value);
+    return value;
+  }
 
-/* ========================================
-   6. 取得字形指紋
-      同時檢查實際有沒有畫出筆畫
-======================================== */
+  function draw(char, family) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = '96px ' + family;
+    ctx.fillText(char, 20, 120);
+    return {
+      pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data,
+      width: Math.round(ctx.measureText(char).width * 1000)
+    };
+  }
 
-function getGlyphSignature(
-  char,
-  fontStack
-) {
+  function supports(preview, char) {
+    if (preview.known.has(char)) return preview.known.get(char);
 
-  ctx.clearRect(
-    0,
-    0,
-    canvas.width,
-    canvas.height
-  );
-
-
-  ctx.font =
-    `96px ${fontStack}`;
-
-
-  ctx.textBaseline =
-    "alphabetic";
-
-
-  ctx.textAlign =
-    "left";
-
-
-  ctx.fillStyle =
-    "#000";
-
-
-  ctx.fillText(
-    char,
-    20,
-    120
-  );
-
-
-  const imageData =
-    ctx.getImageData(
-      0,
-      0,
-      canvas.width,
-      canvas.height
-    ).data;
-
-
-  /*
-    字形雜湊值
-  */
-
-  let hash =
-    2166136261;
-
-
-  /*
-    實際被畫出來的像素數
-  */
-
-  let visiblePixels = 0;
-
-
-  for (
-    let i = 3;
-    i < imageData.length;
-    i += 4
-  ) {
-
-    const alpha =
-      imageData[i];
-
-
-    /*
-      有任何實際筆畫
-    */
-
-    if (alpha > 0) {
-
-      visiblePixels++;
-
+    // 缺字時會落到同一個後備字型。對照圖只需為每個字繪製一次。
+    const ref = references.get(char) ||
+      remember(references, char, draw(char, '"' + fallback + '"'), 24);
+    const glyph = draw(char, '"' + preview.family + '", "' + fallback + '"');
+    let different = glyph.width !== ref.width;
+    let ink = 0;
+    // 保留原版 5 個可見像素的門檻，確定有筆畫且不是後備字形就停止。
+    for (let i = 3; i < glyph.pixels.length; i += 4) {
+      const alpha = glyph.pixels[i];
+      if (alpha) ink++;
+      if (alpha !== ref.pixels[i]) different = true;
+      if (different && ink >= 5) break;
     }
-
-
-    hash ^= alpha;
-
-
-    hash =
-      Math.imul(
-        hash,
-        16777619
-      );
-
+    return remember(preview.known, char, different && ink >= 5, 512);
   }
 
-
-  /*
-    取得實際字寬
-  */
-
-  const width =
-    Math.round(
-      ctx.measureText(char)
-        .width * 1000
-    );
-
-
-  return {
-
-    signature:
-      `${hash >>> 0}:${width}`,
-
-    visiblePixels:
-      visiblePixels
-
-  };
-
-}
-
-
-/* ========================================
-   7. 快取
-
-   同一個：
-   字型 + 字
-
-   判斷過一次之後，
-   下一次直接使用結果
-======================================== */
-
-const supportCache =
-  new Map();
-
-
-/* ========================================
-   8. 檢查單一字
-======================================== */
-
-function fontHasCharacter(
-  fontFamily,
-  char
-) {
-
-  /*
-    空白正常允許
-  */
-
-  if (/^\s$/u.test(char)) {
-
-    return true;
-
-  }
-
-
-  const cacheKey =
-    `${fontFamily}|${char}`;
-
-
-  /*
-    已經判斷過，
-    直接讀取快取
-  */
-
-  if (
-    supportCache.has(cacheKey)
-  ) {
-
-    return supportCache.get(
-      cacheKey
-    );
-
-  }
-
-
-  /*
-    情況A：
-
-    原字型 + Sentinel
-
-    如果原字型真的有這個字，
-    應該由原字型畫出。
-
-    如果原字型沒有，
-    就會掉到 Sentinel。
-  */
-
-  const target =
-    getGlyphSignature(
-      char,
-      `"${fontFamily}", "${SENTINEL_FONT_NAME}"`
-    );
-
-
-  /*
-    情況B：
-
-    單獨使用 Sentinel
-  */
-
-  if (!reference.has(char)) reference.set(char, getGlyphSignature(
-      char,
-      `"${SENTINEL_FONT_NAME}"`
-    ));
-  const sentinel = reference.get(char);
-
-
-  /* =====================================
-     判斷第一種缺字：
-
-     原字型完全沒有該字，
-     因此兩者畫出來完全相同
-  ===================================== */
-
-  const isFallback =
-    target.signature ===
-    sentinel.signature;
-
-
-  /* =====================================
-     判斷第二種缺字：
-
-     字型的 cmap 雖然登記有該字，
-     但 glyph 本身沒有任何可見筆畫。
-
-     例如：
-     畫面上「黃育彥」
-     可能只剩「育彥」或「育」
-  ===================================== */
-
-  const isBlankGlyph =
-    target.visiblePixels < 5;
-
-
-  /*
-    只要發生其中一種，
-    都視為不支援
-  */
-
-  const supported =
-    !isFallback &&
-    !isBlankGlyph;
-
-
-  /*
-    儲存結果到快取
-  */
-
-  supportCache.set(
-    cacheKey,
-    supported
-  );
-
-
-  return supported;
-
-}
-
-
-/* ========================================
-   9. 檢查整個姓名
-======================================== */
-
-function fontSupportsText(
-  fontFamily,
-  text
-) {
-
-  /*
-    for...of 會依 Unicode 字元逐字檢查
-  */
-
-  for (const char of text) {
-
-
-    /*
-      姓名裡只要任何一個字
-      不支援
-    */
-
-    if (
-      !fontHasCharacter(
-        fontFamily,
-        char
-      )
-    ) {
-
-      /*
-        整個姓名都視為不支援
-      */
-
-      return false;
-
+  let text = '';
+  let chars = [];
+  let composing = false;
+
+  function display(preview, value, status = false) {
+    const el = preview.el;
+    if (status !== preview.status) {
+      el.style.fontFamily = status ? 'system-ui, sans-serif' : '';
+      el.style.fontSize = status ? '18px' : '';
+      preview.status = status;
     }
-
+    if (el.textContent !== value) el.textContent = value;
   }
 
+  function render(preview) {
+    if (!text) return display(preview, '');
+    if (!preview.ready) return display(preview, '載入中…', true);
 
-  /*
-    全部文字都正常
-  */
-
-  return true;
-
-}
-
-
-
-const reference = new Map();
-const pending = new Map();
-let sentinelReady;
-function prepareReference() {
-  if (!sentinelReady) {
-    const face = new FontFace(SENTINEL_FONT_NAME,
-      'url(data:font/woff2;base64,' + SENTINEL_FONT_BASE64 + ')');
-    sentinelReady = face.load().then(f => document.fonts.add(f))
-      .catch(e => { sentinelReady = null; throw e; });
+    try {
+      const ok = chars.every(char => supports(preview, char));
+      display(preview, ok ? text : '無法支援', !ok);
+    } catch (error) {
+      display(preview, '載入失敗', true);
+      console.warn(preview.family, error);
+    }
   }
-  return sentinelReady;
-}
-function prepareFont(name) {
-  if (!pending.has(name)) {
-    const task = document.fonts.load('96px "' + name + '"').then(faces => {
-      if (!faces.length) throw Error('找不到字型 ' + name);
-    }).catch(e => { pending.delete(name); throw e; });
-    pending.set(name, task);
-  }
-  return pending.get(name);
-}
-// HTML 分成兩欄，依畫面由上而下排列。
-const ordered = [...mainTexts].sort((a,b) =>
-  parseInt(a.nextElementSibling.textContent.match(/\d+/)[0],10) -
-  parseInt(b.nextElementSibling.textContent.match(/\d+/)[0],10));
-function warmUp(count) {
-  prepareReference().catch(console.warn);
-  for (const el of ordered.slice(0,count))
-    prepareFont(originalFonts.get(el)).catch(console.warn);
-}
-warmUp(2);
-inputName.addEventListener('focus', () => warmUp(12), {once:true});
 
-function display(el, value, status=false) {
-  el.style.fontFamily = status ? 'system-ui, sans-serif' : '';
-  el.style.fontSize = status ? '18px' : '';
-  el.textContent = value;
-}
-let revision = 0;
-async function render(el, text, id) {
-  const name = originalFonts.get(el);
-  display(el, '載入中…', true);
-  try {
-    await Promise.all([prepareReference(), prepareFont(name)]);
-    if (revision !== id) return;
-    if (fontSupportsText(name, text)) display(el, text);
-    else display(el, '無法支援', true);
-  } catch (error) {
-    if (revision === id) display(el, '載入失敗', true);
-    console.warn(name, error);
+  // 每款字型同時只發出一個請求。完成時只讀最新姓名，避免舊結果覆蓋。
+  async function load(preview) {
+    if (preview.ready || preview.pending) return;
+    preview.pending = true;
+    try {
+      const [faces] = await Promise.all([
+        document.fonts.load('96px "' + preview.family + '"'),
+        loadReference()
+      ]);
+      if (!faces.length) throw new Error('找不到字型 ' + preview.family);
+      preview.ready = true;
+      if (text) render(preview);
+    } catch (error) {
+      if (text) display(preview, '載入失敗', true);
+      console.warn(preview.family, error);
+    } finally {
+      preview.pending = false;
+    }
   }
-}
-let composing = false;
-let frame;
-function refresh(event) {
-  const id = ++revision;
-  cancelAnimationFrame(frame);
-  const text = inputName.value.trim();
-  if (!text || composing || event?.isComposing) {
-    for (const el of ordered) display(el, '');
-    return;
+
+  function warmUp() {
+    for (const preview of previews) load(preview);
   }
-  frame = requestAnimationFrame(() => {
-    for (const el of ordered) render(el, text, id);
+
+  function refresh(event) {
+    text = composing || event?.isComposing ? '' : input.value.trim();
+    chars = [...new Set(text)].filter(char => !/\s/u.test(char));
+    if (text) warmUp();
+
+    // 直接更新已就緒的格子，避免把輸入延到下一次動畫幀。
+    for (const preview of previews) render(preview);
+  }
+
+  input.addEventListener('focus', warmUp);
+  input.addEventListener('compositionstart', () => {
+    composing = true;
+    refresh();
   });
-}
-inputName.addEventListener('compositionstart', () => { composing = true; refresh(); });
-inputName.addEventListener('compositionend', () => { composing = false; refresh(); });
-inputName.addEventListener('input', refresh);
-refresh();
+  input.addEventListener('compositionend', () => {
+    composing = false;
+    refresh();
+  });
+  input.addEventListener('input', refresh);
+  for (const preview of previews.slice(0, 2)) load(preview);
+  if (document.activeElement === input) warmUp();
+  refresh();
+})();
