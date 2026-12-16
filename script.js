@@ -1,10 +1,43 @@
-// 姓名預覽。沿用 style.css 的字型名稱、字型檔與 12 格版面。
+// 姓名預覽。中文在上、英文在下，保留 12 格各自的字型與預載順序。
 (() => {
   'use strict';
 
   const input = document.getElementById('nameInput');
   const cells = [...document.querySelectorAll('.main-text')];
   if (!input || !cells.length) return;
+
+  // 樣式只套在姓名區，每一行分別置中；不變更輸入框或字型編號。
+  const style = document.createElement('style');
+  style.textContent = `
+    .two-col-boxes .main-text {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: minmax(0, 1fr);
+      align-items: center;
+      justify-items: center;
+      overflow: hidden;
+      container-type: inline-size;
+    }
+    .two-col-boxes .main-text.name-pair {
+      top: 4%;
+      height: 49%;
+    }
+    .main-text .name-line {
+      display: block;
+      width: 100%;
+      text-align: center;
+      white-space: nowrap;
+      line-height: 1;
+    }
+    .main-text .name-note {
+      font-family: system-ui, sans-serif;
+      font-size: min(18px, 4.15vw);
+      line-height: 1.15;
+    }
+  `;
+  document.head.appendChild(style);
+  const useContainerWidth = typeof CSS !== 'undefined' && CSS.supports('font-size', '1cqw')
+    && CSS.supports('container-type', 'inline-size');
 
   // 相容舊版 HTML。先一次清空，再讀取樣式，避免反覆排版。
   for (const el of cells) {
@@ -13,7 +46,8 @@
   }
 
   const previews = cells.map((el, index) => {
-    const family = getComputedStyle(el).fontFamily.split(',')[0].trim();
+    const computed = getComputedStyle(el);
+    const family = computed.fontFamily.split(',')[0].trim();
     const number = el.nextElementSibling?.textContent.match(/\d+/);
     return {
       el,
@@ -22,7 +56,7 @@
       known: new Map(),
       ready: false,
       pending: false,
-      status: false
+      weight: computed.fontWeight
     };
   }).sort((a, b) => a.order - b.order);
 
@@ -87,29 +121,87 @@
     return remember(preview.known, char, different && ink >= 5, 512);
   }
 
-  let text = '';
-  let chars = [];
+  let lines = [];
   let composing = false;
+  const han = /[\p{Script=Han}\p{Script=Bopomofo}]/u;
+  const latin = /\p{Script=Latin}/u;
 
-  function display(preview, value, status = false) {
-    const el = preview.el;
-    if (status !== preview.status) {
-      el.style.fontFamily = status ? 'system-ui, sans-serif' : '';
-      el.style.fontSize = status ? '18px' : '';
-      preview.status = status;
+  function nameLines(text) {
+    if (!text) return [];
+    const parts = [];
+    if (han.test(text) && latin.test(text)) {
+      // 支援連在一起的中英文、英文在前、複姓和含空格的英文名。
+      const groups = ['', ''];
+      let current = -1;
+      let pending = '';
+      for (const ch of text) {
+        const next = han.test(ch) ? 0 : latin.test(ch) ? 1 : -1;
+        if (next === -1) {
+          pending += ch;
+          continue;
+        }
+        if (current !== -1 && current !== next) {
+          groups[current] += pending.trimEnd();
+          pending = '';
+        }
+        groups[next] += pending + ch;
+        pending = '';
+        current = next;
+      }
+      groups[current] += pending;
+      parts.push(...groups);
+    } else {
+      parts.push(text);
     }
-    if (el.textContent !== value) el.textContent = value;
+    return parts.map(value => ({
+      value,
+      chars: [...new Set(value)].filter(ch => !/\s/u.test(ch))
+    }));
+  }
+
+  function note(message) {
+    const el = document.createElement('span');
+    el.className = 'name-line name-note';
+    el.textContent = message;
+    return el;
+  }
+
+  function makeLine(preview, part, index) {
+    if (!part.chars.every(ch => supports(preview, ch))) return note('無法支援');
+    const pair = lines.length === 2;
+    const upper = pair && index === 0;
+    const maxSize = !pair ? 1 : upper ? 0.94 : 0.78;
+    // 先量整行，使用字型實際寬度，長字只縮小該行。上排兩側為圓孔留白。
+    ctx.font = preview.weight + ' 96px "' + preview.family + '", sans-serif';
+    const size = ctx.measureText(part.value);
+    const ink = Math.max(size.width, size.actualBoundingBoxLeft + size.actualBoundingBoxRight || 0);
+    const fit = (upper ? 69 : 94) * 96 / Math.max(1, ink);
+    const limit = useContainerWidth
+      ? fit + 'cqw'
+      : (fit * 0.34) + 'vw, ' + (fit * 0.34 * 5.2) + 'px';
+    const span = document.createElement('span');
+    span.className = 'name-line';
+    span.style.fontSize = 'min(' + maxSize + 'em, ' + limit + ')';
+    span.textContent = part.value;
+    return span;
   }
 
   function render(preview) {
-    if (!text) return display(preview, '');
-    if (!preview.ready) return display(preview, '載入中…', true);
-
+    const el = preview.el;
+    el.classList.toggle('name-pair', preview.ready && lines.length === 2);
+    if (!lines.length) {
+      el.textContent = '';
+      return;
+    }
+    if (!preview.ready) {
+      el.replaceChildren(note('載入中…'));
+      return;
+    }
     try {
-      const ok = chars.every(char => supports(preview, char));
-      display(preview, ok ? text : '無法支援', !ok);
+      el.replaceChildren(...lines.map((part, i) => makeLine(preview, part, i)));
     } catch (error) {
-      display(preview, '載入失敗', true);
+      el.classList.remove('name-pair');
+      el.replaceChildren(note('載入失敗'));
       console.warn(preview.family, error);
     }
   }
@@ -125,9 +217,9 @@
       ]);
       if (!faces.length) throw new Error('找不到字型 ' + preview.family);
       preview.ready = true;
-      if (text) render(preview);
+      if (lines.length) render(preview);
     } catch (error) {
-      if (text) display(preview, '載入失敗', true);
+      if (lines.length) preview.el.replaceChildren(note('載入失敗'));
       console.warn(preview.family, error);
     } finally {
       preview.pending = false;
@@ -139,9 +231,9 @@
   }
 
   function refresh(event) {
-    text = composing || event?.isComposing ? '' : input.value.trim();
-    chars = [...new Set(text)].filter(char => !/\s/u.test(char));
-    if (text) warmUp();
+    const value = composing || event?.isComposing ? '' : input.value.trim().replace(/\s+/gu, ' ');
+    lines = nameLines(value);
+    if (lines.length) warmUp();
 
     // 直接更新已就緒的格子，避免把輸入延到下一次動畫幀。
     for (const preview of previews) render(preview);
