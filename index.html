@@ -8,6 +8,28 @@
   <link rel="preload" href="LXGWMarkerGothic-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="PopGothicCjkTc-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="style.css" />
+  <style>
+    /* 對齊原背景圖上方的藍色提示區。 */
+    .font-guide {
+      position: absolute;
+      top: 20.9%;
+      left: 19%;
+      width: 62%;
+      height: 1.7%;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      background: #73a8ff;
+      color: #fff;
+      font-size: min(3.8vw, 19.76px);
+      font-size: 3.8cqw;
+      font-weight: 600;
+      line-height: 1.2;
+      text-shadow: 0 1px 3px #26589c;
+    }
+  </style>
   <script src="script.js?v=20261216-2" defer></script>
 </head>
 <body>
@@ -18,6 +40,7 @@
       <h1>您寶貝的名字</h1>
       <input type="text" id="nameInput" placeholder="請在此輸入....">
     </div>
+    <p class="font-guide">♡ 挑選您最喜歡的字型吧！♡</p>
     <!-- 下方 2 欄，並在每欄放 6 個 "白色透明框" -->
     <div class="two-col-boxes">
       <!-- 左欄：6 個框 -->
