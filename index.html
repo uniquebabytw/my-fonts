@@ -4,12 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>完整背景圖片</title>
-  <!-- 優先下載第一排，其他字型等輸入框取得焦點再載入。 -->
+
+  <!-- 優先載入第一排字型 -->
   <link rel="preload" href="LXGWMarkerGothic-Regular.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="PopGothicCjkTc-Regular.woff2" as="font" type="font/woff2" crossorigin />
+
   <link rel="stylesheet" href="style.css" />
+
   <style>
-    /* 對齊原背景圖上方的藍色提示區。 */
+
+    /* 上方挑選字型提示文字 */
     .font-guide {
       position: absolute;
       top: 20.9%;
@@ -28,99 +32,166 @@
       font-weight: 400;
       line-height: 1.2;
     }
+
+    /* 最下方中英文比例提醒文字 */
+    .size-note {
+      position: absolute;
+      left: 29.4%;
+      top: 84.56%;
+      width: 64%;
+      height: 1.56%;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      background: #73a8ff;
+      color: rgba(255, 255, 255, 0.8);
+      font-size: min(3.24vw, 16.85px);
+      font-size: 3.24cqw;
+      line-height: 1.2;
+    }
+
   </style>
+
   <script src="script.js?v=20261216-2" defer></script>
+
 </head>
+
 <body>
+
   <div class="background-container">
-   <img src="background.png" alt="背景圖片" />
-    <!-- 上方浮在圖片之上的白色半透明框 -->
+
+    <!-- 背景圖片 -->
+    <img src="background.png" alt="背景圖片" />
+
+    <!-- 姓名輸入區 -->
     <div class="overlay-text">
       <h1>您寶貝的名字</h1>
-      <input type="text" id="nameInput" placeholder="請在此輸入....">
+      <input
+        type="text"
+        id="nameInput"
+        placeholder="請在此輸入...."
+      >
     </div>
-    <p class="font-guide">♡ 挑選您喜歡的字型吧 ♡ </p>
-    <!-- 下方 2 欄，並在每欄放 6 個 "白色透明框" -->
+
+    <!-- 上方提示文字 -->
+    <p class="font-guide">♡ 挑選您喜歡的字型吧 ♡</p>
+
+    <!-- 12種字型預覽區 -->
     <div class="two-col-boxes">
-      <!-- 左欄：6 個框 -->
+
+      <!-- 左欄 -->
       <div class="column">
+
+        <!-- 字型1 -->
         <div class="box">
           <p class="preview-text">
-          <span class="main-text"></span>
-          <span class="sub-text">字型1</span>
+            <span class="main-text"></span>
+            <span class="sub-text">字型1</span>
           </p>
         </div>
+
+        <!-- 字型3 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型3</span>
           </p>
         </div>
+
+        <!-- 字型5 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型5</span>
           </p>
         </div>
+
+        <!-- 字型7 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型7</span>
           </p>
         </div>
+
+        <!-- 字型9 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型9</span>
           </p>
         </div>
+
+        <!-- 字型11 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型11</span>
           </p>
         </div>
+
       </div>
-      <!-- 右欄：6 個框 -->
+
+      <!-- 右欄 -->
       <div class="column">
+
+        <!-- 字型2 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型2</span>
           </p>
         </div>
+
+        <!-- 字型4 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型4</span>
           </p>
         </div>
+
+        <!-- 字型6 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型6</span>
           </p>
         </div>
+
+        <!-- 字型8 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型8</span>
           </p>
         </div>
+
+        <!-- 字型10 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型10</span>
           </p>
         </div>
+
+        <!-- 字型12 -->
         <div class="box">
           <p class="preview-text">
             <span class="main-text"></span>
             <span class="sub-text">字型12</span>
           </p>
         </div>
+
       </div>
+
     </div>
+
+    <!-- 最下方提醒文字 -->
+    <p class="size-note">中英文字2者的比例大小會視商品而調整唷</p>
+
   </div>
+
 </body>
 </html>
